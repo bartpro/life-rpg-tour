@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Life RPG build tour</title>
+<meta name="claude:search" content="An interactive, game-style guided tour of a self-hosted life-gamification app and how it was built with Claude Code. Each step spotlights one element of a pixel-art phone screen and explains what it does, while a side panel shows the build effort behind it: session time, tokens, tests written and run, and the code paths and tech that run it. Works like a tutorial or onboarding walkthrough with chapters, progress and keyboard navigation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#14121b;--panel:#1d1a27;--panel2:#262233;--line:#3a3450;--ink:#efe6d8;--dim:#b3a998;--gold:#f2c14e;--mana:#5aa9e6;--xp:#8bd17c;--rose:#ef7a6a;--violet:#a58bd6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.px{font-family:'Pixelify Sans',monospace;letter-spacing:.5px}.num{font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:'Pixelify Sans',monospace;font-weight:600;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+a{color:var(--mana)}
+code{font:13px/1.4 ui-monospace,Menlo,monospace;color:#d9cdb8;background:#0f0d15;padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+
+/* top bar */
+header{display:flex;align-items:center;gap:16px;padding:10px max(2vw,16px);border-bottom:2px solid var(--line);background:#100e16;flex-wrap:wrap}
+header h1{font-size:22px}
+.lvl{display:flex;align-items:center;gap:10px;margin-left:auto;font-size:14px;color:var(--dim)}
+.bar{height:10px;background:#0c0a12;border:2px solid var(--line);width:160px;position:relative}
+.bar i{position:absolute;inset:0;width:0;background:var(--xp);transition:width .4s}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px max(2vw,16px);border-bottom:2px solid var(--line);background:#120f19;scrollbar-width:thin}
+.chips button{flex:none;border:2px solid var(--line);background:var(--panel);padding:4px 10px;font-size:13px;border-radius:0;white-space:nowrap}
+.chips button.on{border-color:var(--gold);color:var(--gold)}
+.chips button.seen{color:var(--xp)}
+.chips button.on.seen{color:var(--gold)}
+
+/* main grid */
+main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr) minmax(0,400px);gap:0;height:calc(100% - 112px);min-height:620px}
+section{overflow:auto;padding:20px max(1.6vw,16px)}
+#lesson{border-right:2px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:14px}
+#stage{display:flex;align-items:center;justify-content:center;position:relative;background:radial-gradient(circle at 50% 40%,#231f31,#14121b 70%);padding:24px}
+#side{border-left:2px solid var(--line);background:var(--panel)}
+.kicker{font-size:13px;color:var(--dim)}
+#lesson h2{font-size:30px}
+.stepno{display:flex;gap:6px;flex-wrap:wrap}
+.stepno span{width:14px;height:14px;border:2px solid var(--line);background:#0c0a12}
+.stepno span.on{background:var(--gold);border-color:var(--gold)}
+.stepno span.done{background:var(--xp);border-color:var(--xp)}
+.card{border:2px solid var(--line);background:var(--panel2);padding:14px 16px}
+.card h3{font-size:20px;margin-bottom:6px;color:var(--gold)}
+.card p{margin:0 0 8px}
+.card p:last-child{margin:0}
+.nav{display:flex;gap:10px;margin-top:auto;padding-top:8px}
+.nav button{flex:1;min-height:46px;border:2px solid var(--line);background:#0c0a12;font-family:'Pixelify Sans',monospace;font-size:18px}
+.nav button.go{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+.hint{font-size:13px;color:var(--dim)}
+.toast{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:var(--gold);color:#1a1405;padding:6px 14px;font-family:'Pixelify Sans',monospace;font-size:18px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:5}
+.toast.on{opacity:1}
+
+/* phone */
+.dev{position:relative;border:10px solid #2c2838;border-radius:26px;background:#14121b;box-shadow:0 20px 60px #0008;overflow:hidden}
+.dev.pc{border-radius:10px;border-width:8px}
+.scr{transform-origin:0 0;position:absolute;left:0;top:0;pointer-events:none}
+.scr .px{font-family:'Pixelify Sans',monospace}
+.ring{position:absolute;border:3px solid var(--gold);box-shadow:0 0 0 9999px #07050cb0,0 0 18px var(--gold);border-radius:6px;transition:all .45s cubic-bezier(.3,.8,.3,1);pointer-events:none;z-index:3}
+.tag{position:absolute;background:var(--gold);color:#1a1405;font:600 14px 'Pixelify Sans',monospace;padding:2px 8px;z-index:4;transition:all .45s cubic-bezier(.3,.8,.3,1);white-space:nowrap}
+.cap{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:13px;color:var(--dim)}
+
+/* diagrams */
+.dia{width:min(100%,760px);display:flex;flex-direction:column;gap:14px}
+.dia h3{font-size:24px;color:var(--gold)}
+.flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.box{border:2px solid var(--line);background:var(--panel2);padding:10px 12px;flex:1 1 140px;transition:border-color .3s,background .3s}
+.box b{display:block;font-family:'Pixelify Sans',monospace;font-weight:600;font-size:17px}
+.box small{color:var(--dim);font-size:13px;display:block;line-height:1.35}
+.box.hot{border-color:var(--gold);background:#3a3122}
+.arrow{align-self:center;color:var(--dim);font-size:20px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.big div{border:2px solid var(--line);background:var(--panel2);padding:10px 12px}
+.big b{display:block;font:600 30px/1.1 'Pixelify Sans',monospace;color:var(--gold)}
+.big span{font-size:13px;color:var(--dim)}
+.rows{display:flex;flex-direction:column;gap:3px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px;align-items:center;font-size:13px}
+.row .t{height:14px;background:#0c0a12;position:relative}
+.row .t i{position:absolute;left:0;top:0;bottom:0;background:var(--mana)}
+.row .t i+i{background:var(--violet)}
+.row.hot .t i{background:var(--gold)}
+
+/* side */
+.tabs{display:flex;gap:0;margin-bottom:14px}
+.tabs button{flex:1;min-height:44px;border:2px solid var(--line);background:#0c0a12;font-family:'Pixelify Sans',monospace;font-size:17px}
+.tabs button.on{background:var(--panel2);border-color:var(--gold);color:var(--gold)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.stats div{border:2px solid var(--line);background:var(--panel2);padding:8px 10px}
+.stats b{display:block;font:600 24px/1.1 'Pixelify Sans',monospace}
+.stats span{font-size:12.5px;color:var(--dim)}
+.stats .w{grid-column:1/-1}
+.tok{display:flex;height:12px;margin:6px 0 2px;background:#0c0a12}
+.tok i{display:block}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--dim)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}
+.sub{font:600 17px 'Pixelify Sans',monospace;margin:16px 0 8px;color:var(--ink)}
+.tasks{display:flex;flex-direction:column;gap:6px}
+.task{border:2px solid var(--line);background:#16131f;padding:8px 10px;text-align:left;width:100%}
+.task:hover{border-color:#5a5175}
+.task.open{border-color:var(--gold)}
+.task .h{display:flex;gap:8px;align-items:baseline}
+.task .h b{font-weight:600;font-size:14px;flex:1}
+.task .h span{font-size:12.5px;color:var(--dim);white-space:nowrap}
+.kind{font-size:11.5px;padding:0 5px;border:1px solid var(--line);color:var(--dim)}
+.task .mini{display:flex;height:6px;margin-top:6px;background:#0c0a12}
+.task .mini i{display:block}
+.det{font-size:13.5px;margin-top:8px;color:#ddd3c2}
+.det p{margin:0 0 6px}
+.det ul{margin:4px 0 6px;padding-left:18px}
+.ph-reading{background:#5aa9e6}.ph-tests{background:#8bd17c}.ph-code{background:#a58bd6}.ph-check{background:#f2c14e}.ph-wrap-up{background:#ef7a6a}
+.tech li{margin-bottom:6px}
+.tech ul{padding-left:18px;margin:0}
+.crit{list-style:none;padding:0;margin:0}
+.crit li{padding-left:24px;position:relative;margin-bottom:6px;font-size:14px}
+.crit li::before{content:"";position:absolute;left:0;top:4px;width:12px;height:12px;border:2px solid var(--line)}
+.crit li.ok::before{background:var(--xp);border-color:var(--xp)}
+.paths{display:flex;flex-wrap:wrap;gap:4px}
+.note{font-size:12.5px;color:var(--dim);margin-top:10px}
+
+@media (max-width:1180px){main{grid-template-columns:minmax(0,320px) minmax(0,1fr)}#side{grid-column:1/-1;border-left:0;border-top:2px solid var(--line)}main{height:auto}#stage{min-height:560px}}
+@media (max-width:760px){main{grid-template-columns:minmax(0,1fr)}#lesson{border-right:0;order:2}#stage{order:1;min-height:460px}#side{order:3}.lvl .bar{width:90px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Life RPG: the build tour</h1>
+  <div class="lvl"><span id="lvlt" class="px">Tour level 1</span><div class="bar"><i id="xpbar"></i></div><span id="xpn" class="num">0 XP</span></div>
+</header>
+<nav class="chips" id="chips" aria-label="Chapters"></nav>
+<main>
+  <section id="lesson" aria-live="polite">
+    <div class="kicker" id="kick">Loading…</div>
+    <h2 id="ctitle">Life RPG</h2>
+    <div class="stepno" id="dots"></div>
+    <div class="card"><h3 id="stitle"></h3><div id="stext"></div></div>
+    <div class="nav"><button id="prev" aria-label="Previous step">Back</button><button id="next" class="go" aria-label="Next step">Next</button></div>
+    <div class="hint">Arrow keys move step by step. Chips above jump to a chapter.</div>
+  </section>
+  <section id="stage"><div class="toast" id="toast"></div><div id="view"></div></section>
+  <section id="side">
+    <div class="tabs" role="tablist"><button id="tWork" class="on" role="tab">Build stats</button><button id="tTech" role="tab">Tech specs</button></div>
+    <div id="sideBody"></div>
+  </section>
+</main>
+<script>
+{
+const C=[
+{id:'welcome',t:'Welcome to the realm',ms:'ALL',v:'overview',steps:[
+ ['What Life RPG is','<p>A private role-playing game laid over one person\'s real life. Quests are real tasks, XP and Gold come from things that actually happened, and mana is the day\'s energy budget.</p><p>Data arrives on its own from the bank, the phone\'s health data, the calendar and GPS. An AI companion, the Familiar, talks through the app and Telegram.</p>','numbers'],
+ ['Self-hosted, local AI','<p>Everything runs on one home PC in Docker Compose, reached over Tailscale. Chat, voice and receipt reading run on local models through Ollama and Whisper, with no cloud model by default.</p>','numbers'],
+ ['Built by Claude Code in 10 days','<p>From an empty repo on 8 December to live connections on 17 December: 31 milestones, about 200 task sessions, each one a fresh Claude Code session in its own git worktree.</p><p>The chart shows active session time per milestone. The panel on the right always shows the effort behind what you are looking at.</p>','chart'],
+ ['How this tour works','<p>Each chapter teaches one part of the app. Each step spotlights one element on its screen and says what it is for and how it works.</p><p>Right panel: <b>Build stats</b> for the chapter (time, tokens, tests) and every task session behind it; tap a session to open it. <b>Tech specs</b> lists the code, stack and acceptance criteria.</p>','chart']]},
+{id:'method',t:'How it was built',ms:'OWNER',v:'pipeline',steps:[
+ ['Specs first','<p>The owner wrote the specs before any code: a game logic map with every rule and value, an architecture, a daily and weekly loop, a main spec with module deep dives, and screen designs. An implementation plan split the work into 31 milestones with acceptance criteria.</p>','spec'],
+ ['A project map','<p><code>planning/</code> holds the map: milestones, tasks and decisions in YAML, shown in a pane inside Claude Code. When a session hits a question the specs do not answer, it records an open decision with 2 to 4 options and carries on with a stated fallback. Only the owner answers.</p>','map'],
+ ['One task, one session','<p>A planner session (Opus, high effort) splits a milestone into tasks with paths and criteria. Each task then runs as its own background session in a git worktree, tests first, at most 3 at a time.</p>','task'],
+ ['Checks and the landing queue','<p>A task finishes with <code>make check-fast</code>: lint, types and only the tests the diff reaches. The landing queue rebases it on main, re-runs the check and lands it. No pull requests; a milestone\'s closing task runs the full <code>make check</code>.</p>','land'],
+ ['Where a session\'s time went','<p>Every transcript is split into phases. The average task spends most of its time in checks: writing code is fast, proving it is slow. Bars show average seconds per task.</p>','phases']]},
+{id:'foundations',t:'Foundations',ms:['M0.1','M0.2','M0.3','M0.4','M0.5','M0.6'],v:'stack',steps:[
+ ['Repository and rules','<p>M0.1 set the layout (<code>core/</code>, <code>modules/</code>, <code>integrations/</code>, <code>web/</code>), the lockfiles, <code>make check</code> and CLAUDE.md, the working rules every later session reads first.</p>','repo'],
+ ['The Compose stack','<p>M0.2: Caddy, api, worker, Postgres with pgvector, and an egress proxy with a host allowlist, so no container can call a site it was not meant to. Dev and live run side by side without sharing data.</p>','compose'],
+ ['Local models, measured','<p>M0.3 built an eval harness before choosing models: the chat model must pick the right tool for 90% of English and 80% of Finnish requests, speech must stay under 12% word error rate, all in 7.5 GB of graphics memory.</p>','models'],
+ ['An append-only event log','<p>M0.4: every fact enters as a raw import, then an event with a stable <code>(source, source_id)</code>, so a duplicate is dropped. Database triggers refuse UPDATE and DELETE on these tables for the app role.</p>','events'],
+ ['A pure game engine','<p>M0.5: rules live in YAML, loaded into a hashed ruleset version. The engine has no I/O: the same events always give the same XP, Gold and levels, and five days off replay to the same ledger as five days on.</p>','engine'],
+ ['Ship, back up, verify','<p>M0.6: <code>make deploy</code> checks, builds images tagged by commit, dumps the database, migrates, watches health for 2 minutes and rolls back by itself. A nightly restore replays to an identical ledger.</p>','deploy']]},
+{id:'menu',t:'Login and the app shell',ms:['M1.1'],scr:'Menu',steps:[
+ ['The realm menu','<p>Every module has a door here, grouped by what you do: plan and capture, life areas, reflect and reward. Each row shows one live number so you know where to look.</p>','The realm'],
+ ['Plan and capture','<p>Capture first, sort later: the Satchel inbox, the Scroll of Ideas backlog and long-running Main quests.</p>','Plan and capture'],
+ ['Life areas','<p>Each area is a module with its own level: Treasury is Wealth, Kitchen is Fuel, Training grounds is Body, and so on. The hint is live, here today\'s spend against the daily allowance.</p>','Life areas'],
+ ['Passkey login, offline first','<p>Login is a passkey (WebAuthn), no password, with a secure HTTP-only session cookie. The app is a PWA: installed on Android, it opens offline to the last Camp it saw.</p>','Menu']]},
+{id:'camp',t:'Camp, the home screen',ms:['M1.5','M3.3'],scr:'Main',steps:[
+ ['Your hero','<p>Top row: your character, Gold, level and title, and XP to the next level. Areas level up on their own; the character level follows all of them.</p>','Level 3 · Wanderer'],
+ ['Mana, the day\'s energy','<p>Mana starts at 100 and is cut by last night\'s sleep (here Weary, minus 15). Planned quests cost mana, so the plan cannot ask more than you have.</p>','Mana'],
+ ['One nudge','<p>Camp shows one nudge at a time, chosen in the game logic map\'s order. Here an area you have neglected for days.</p>','Nudge · Bonds is neglected'],
+ ['Spent today','<p>Live from the bank: what you spent today against your daily allowance.</p>','Spent today'],
+ ['Weather and daylight','<p>Hourly Hometown weather from FMI open data and sun times computed locally. A daylight reminder fires only while the sun is up.</p>','Hometown'],
+ ['Today\'s plan','<p>The day as a list with times, XP and multipliers. Rites like meals repeat; Decrees come from the calendar. The mana total keeps the plan honest.</p>','Today\'s plan'],
+ ['Camp on the PC','<p>On a wide screen Camp adds the module sidebar and docks the Familiar beside the plan. A change asked in chat, like moving a walk, updates Google Calendar and can be undone.</p>','Google Calendar updated','PC-Camp']]},
+{id:'quests',t:'Quests, mana and day types',ms:['M1.2'],scr:'Quest-board',steps:[
+ ['Four kinds of quest','<p>Daily, side, main and weekly challenge. Each has an area, a size, a mana cost and XP.</p>','Daily'],
+ ['A quest card','<p>Size sets the XP. A quest can carry a checklist; partial progress shows on the card.</p>','Renew the passport'],
+ ['Inside a quest','<p>A quest holds its steps, area, size, mana cost, reward, due date and place. A place reminder fires when you are nearby.</p>','Steps','Quest-detail'],
+ ['Attention multiplier','<p>XP is multiplied when the quest\'s area needs attention, using the snapshot taken that morning, so the reward never shifts mid-day.</p>','x1.5'],
+ ['Weekly challenges','<p>Picked in the Sunday Council and tracked all week.</p>','Weekly challenges'],
+ ['The mana ledger','<p>Every mana change has a line: base 100, sleep, how you feel, then planned spend. Nothing is a black box.</p>','Mana ledger','Mana'],
+ ['Day types','<p>Workday, respite, sick, vacation or travel. A day type changes mana, expectations and which quests appear; a sick day never breaks a streak.</p>','What kind of day is today?','Day-type'],
+ ['Payout','<p>Completing a quest pays XP and Gold with today\'s multipliers. Missed habit days spend a freeze token instead of breaking the streak.</p>','QUEST COMPLETE','Level-up']]},
+{id:'familiar',t:'The Familiar',ms:['M1.3'],scr:'Familiar',steps:[
+ ['A companion you talk to','<p>Chat in the app or on Telegram, typed or by voice, in Finnish or English. The Familiar maps what you say to a tool: complete a quest, log a meal, add a capture.</p>','Familiar'],
+ ['No write without a yes','<p>Every change is shown as a card first. Nothing reaches the event log until you tap Yes; No changes nothing. This rule is checked by its own architect review.</p>','Add 2 items?'],
+ ['Voice notes','<p>Speech is transcribed locally by Whisper, then handled like typed text.</p>','Voice · 0:07 · Finnish'],
+ ['Rewards in the reply','<p>The reply shows what the action paid and why: XP, the multiplier and the streak it fed.</p>','+15 Fuel XP']]},
+{id:'telegram',t:'Telegram and reminders',ms:['M1.4'],scr:'Telegram',steps:[
+ ['A bot that only answers you','<p>An aiogram 3 bot runs on long polling inside the worker and answers only one user id.</p>','Life RPG bot'],
+ ['One-tap answers','<p>Meal times arrive as messages with buttons. A tap is a confirmed event.</p>','Ate it'],
+ ['Free text and voice','<p>A sentence like a workout log is parsed by the Familiar and confirmed like in the app.</p>','bench 3x5 50 done, squat 3x5 52.5'],
+ ['A message budget','<p>At most eight proactive messages a day; a ninth is folded into the evening wrap-up. A reminder due while the PC slept is skipped, never sent late.</p>','Open wrap-up']]},
+{id:'satchel',t:'The Satchel',ms:['S1'],scr:'Satchel',steps:[
+ ['A capture inbox','<p>Ideas, notes and links go here first, from chat, voice, shares or photos. "idea: build a home weather station" lands here with no form to fill.</p>','Satchel'],
+ ['Emptying it is a quest','<p>A daily quest of about two minutes: sort what waits. It pays 5 Mind XP once a day.</p>','Empty the Satchel'],
+ ['A suggested home','<p>Each item gets a suggested destination. File it, turn it into a quest, or leave it for later; every choice can be undone.</p>','File it']]},
+{id:'evening',t:'Wrap-up, Council and Chronicle',ms:['M1.5'],scr:'Chronicle',steps:[
+ ['The evening wrap-up','<p>At 21:30 one screen closes the day in about five minutes, and any card can be skipped. Loose ends are one-tap questions the records could not answer on their own.</p>','1 · Loose ends','Wrap-up'],
+ ['The tally','<p>The wrap-up ends with what the day paid: XP, Gold and the streaks kept.</p>','Tally','Wrap-up'],
+ ['The Chronicle','<p>Each evening the Familiar drafts a diary entry from the day\'s records. Keep it, edit it or discard it.</p>','draft from today\'s records'],
+ ['Mood and your own words','<p>A five-step mood. Writing in your own words pays 10 Spirit XP instead of 5.</p>','In your own words'],
+ ['On this day','<p>A look back at the same date a year ago.</p>','On this day'],
+ ['Sunday Council','<p>The week on one page: XP, Gold, the campaign and attention per area against last week. You pick next week\'s challenges here.</p>','Sunday Council','Council-week'],
+ ['Attention per area','<p>Eight areas compared week on week. The ones falling behind get the attention multiplier next week.</p>','Attention vs last week','Council-week'],
+ ['Choices for next week','<p>The Council\'s choices page picks up to 3 weekly challenges, one per area, flagged areas first. A Dormant skill gets refresh, maintain or shelve, and up to 3 items come off the Scroll of Ideas.</p>','Weekly challenges','Council-choices']]},
+{id:'wartable',t:'Calendar and the War table',ms:['M1.6'],scr:'PC-War-table',pc:1,steps:[
+ ['The War table','<p>The day and week on a timeline, on phone and PC. Google Calendar events and scheduled quests share one view.</p>','War table'],
+ ['Two-way calendar','<p>An event added in Google appears within 5 minutes; a quest scheduled here appears in Google. A later edit in Google is never overwritten.</p>','Day'],
+ ['Week view','<p>Seven days with mana per day and office or remote tags, with a warning past the remote-day limit.</p>','Week'],
+ ['The day on the phone','<p>On the phone the day is a timeline coloured by kind: Decree, Pact, Expedition, Rite and Quest. Unscheduled items wait below to be dragged in, and planned mana is checked against the 90% rule.</p>','Mana planned','War-table-day'],
+ ['The weekly campaign','<p>Set in Sunday\'s Council. It is kept when 70% of the week\'s Expeditions are done, and pays 50 XP and 25 Gold.</p>','Campaign kept','War-table-week']]},
+{id:'treasury',t:'The Treasury',ms:['M1.7','M2.1','M2.2'],scr:'Treasury',steps:[
+ ['Spent today','<p>Every bank line moves this number with no typing. Within a second of a confirmed card the allowance updates.</p>','Spent today'],
+ ['A daily allowance','<p>The month\'s plan becomes a daily allowance and days to payday.</p>','Allowance'],
+ ['Debt as a boss','<p>A debt is a boss with HP. Each payment is a strike; the date it falls is forecast from the plan.</p>','BOSS'],
+ ['Bank sync','<p>Enable Banking with signed requests and consent by redirect: full history at linking, four fetches a day and one on opening the Treasury. A CSV line imported by hand earlier is never doubled.</p>','Treasure hoard'],
+ ['Curses and the Tavern','<p>Rules like levies and curses run from the Treasury deep dive as golden tests. The Alehouse curse locks the Tavern, where Gold buys treats you chose.</p>','The shelf','Tavern'],
+ ['The monthly plan','<p>Drafted from three months of history: income, levies, minimum payments and chests, then the daily allowance. What is left goes to battle, split between the debt dragon and the hoard.</p>','Left for battle','Treasury-plan'],
+ ['Curses','<p>Subscriptions are curses. One unused for weeks is flagged for review.</p>','Curses','Treasury-plan'],
+ ['Treasury on the PC','<p>The PC view adds budgets per category and the synced transactions. The Guild Master answers questions about them and cites its sources.</p>','Where the money goes','PC-Treasury']]},
+{id:'kitchen',t:'Kitchen and Larder',ms:['M1.8','M2.3'],scr:'Kitchen',steps:[
+ ['Fuel without calorie counting','<p>The Kitchen rewards eating on time, not counting. Meals at set times pay Fuel XP.</p>','Today\'s meals'],
+ ['Hearth fire','<p>A streak of days with meals on time.</p>','Hearth fire'],
+ ['Weight watch','<p>Weigh-ins feed a 7-day average trend line.</p>','Weight watch'],
+ ['Receipts to stock','<p>A shared receipt is read by the vision model and becomes one confirmed card with stock and spending. An unsure reading waits in the Satchel.</p>','36 items · 58 € in stock','Larder'],
+ ['Spoil guard','<p>Items carry expiry; what spoils soon is flagged.</p>','Spoil guard','Larder'],
+ ['The Market','<p>A weekly meal plan with the cost per portion against the grocery budget, then the order steps: share recipes, order for pickup, share the confirmation.</p>','Planned basket','Market']]},
+{id:'body',t:'Training and Vitals',ms:['M1.9','M3.1'],scr:'Training',steps:[
+ ['A workout program','<p>"bench 3x12 at 40 kg" by voice logs the sets, pays Body XP and sets the next session\'s weight as the program says.</p>','Workout A'],
+ ['Progression','<p>The program adds weight when all sets are done; gates mark first-time milestones.</p>','+5 kg next'],
+ ['Lift ranks','<p>Strength ratios against bodyweight earn ranks from Recruit to Knight.</p>','Lift ranks'],
+ ['Sleep sets the morning','<p>Health Connect posts the night\'s sleep to a webhook. Sleep sets the morning mana maximum by the Vitals table; the same record posted twice pays once.</p>','Last night','Vitals'],
+ ['Steps and daylight','<p>Steps pay 2 XP per 1,000. Daylight is estimated from outdoor time; GPS stay points tell home from away, and a gap shows as unknown, never as home.</p>','Daylight (estimate)','Vitals']]},
+{id:'spellbook',t:'The Spellbook',ms:['M4.1'],scr:'Spellbook',steps:[
+ ['Skills you create','<p>Any skill can be tracked. Practice keeps it Fresh; time off makes it Rusty, then Dormant, at the rates in the game logic map.</p>','Python'],
+ ['Freshness decay','<p>Decay slows with consistency. A refresher quest appears when a skill turns Rusty.</p>','Rusty'],
+ ['Skill trees','<p>Each skill opens a perk tree. Perks unlock at levels and can change rules elsewhere, like a lunch box paying Wealth XP.</p>','Perk tree','Skill-tree']]},
+{id:'goals',t:'Goals and bosses',ms:['M4.2'],scr:'Main-quests',steps:[
+ ['Main quests','<p>Long goals made of requirements from several areas, each with its own progress bar.</p>','Requirements · Bulk up'],
+ ['Gaps become quests','<p>The Familiar reads the gaps in a requirement and proposes quests to close them.</p>','Meals on time 6 of 7 days'],
+ ['Forecasts','<p>Each goal shows when it will be reached at the current pace.</p>','About Sep 2027'],
+ ['The attention radar','<p>Fourteen days of attention per area. An area under 60% is marked and earns the multiplier.</p>','Attention radar','Realm-map'],
+ ['The hero sheet','<p>Cosmetic gear earned by real milestones, streaks with their freeze tokens, and achievements.</p>','Gear','Hero']]},
+{id:'herald',t:'The Herald',ms:['M4.3'],scr:'Herald',steps:[
+ ['A daily edition','<p>Hacker News and Yle news hourly, ranked and summarised by the fast local model.</p>','Today\'s edition'],
+ ['Rate to teach it','<p>Useful, Not for me or Save train the ranking. Handling the edition pays a little XP.</p>','Useful'],
+ ['Resilient feeds','<p>A failing feed is skipped and flagged after 3 misses, never blocking the rest.</p>','City news']]},
+{id:'keep',t:'The Keep',ms:['M4.4'],scr:'Keep',steps:[
+ ['Rooms that fade','<p>Each room\'s condition fades since its last chore: Gleaming, Tidy, Dusty, Grimy.</p>','The Keep'],
+ ['Small daily resets','<p>A ten-minute daily reset and a weekly Keep session pay Home XP.</p>','Daily reset, 10 min'],
+ ['Feeds the evening','<p>Chores show up in the wrap-up and the Council. M4.4 also built the Guild hall, the next chapter.</p>','This week']]},
+{id:'guild',t:'The Guild hall',ms:['M4.4'],scr:'Guild-hall',steps:[
+ ['Rings of people','<p>Friends and family sit in rings, each with its own rhythm: kin, an inner circle every 10 days, companions every 4 weeks.</p>','Guild hall'],
+ ['Warmth, not scores','<p>Warmth fades from Warm to Cooling to Distant since the last meetup or call. People are never scored; warmth only shows who might like to hear from you.</p>','Cooling'],
+ ['Rekindle','<p>Reaching out to someone who has gone cool pays a Rekindle bonus, larger the longer it has been.</p>','Inner circle · every 10 days'],
+ ['A friend card','<p>Last seen, last call, recent topics and gift ideas, ready before you call. A private note stays hidden from the AI.</p>','Before you call','Friend-card'],
+ ['History','<p>Meetups, calls and hosted dinners pay Bonds XP, and organizing pays a bonus.</p>','History','Friend-card'],
+ ['The Bonds area','<p>Every area has its own page. Bonds shows attention against a usual week, meetups per week, the people to keep in view and the quests that would lift it.</p>','Meetups per week','Area-Bonds']]},
+{id:'scrying',t:'The Scrying glass',ms:['M4.5'],scr:'Scrying-glass',steps:[
+ ['Screen time, honestly','<p>ActivityWatch on the PC and the phone reports where time went, by category.</p>','Where the time went'],
+ ['Distracting time','<p>Compared with the 4-week average.</p>','Distracting'],
+ ['Focus as practice','<p>Focus time can be confirmed as a skill session, at most 2 a day. Weekly challenges can target a single app.</p>','Challenge']]},
+{id:'vault',t:'Ideas and the Obsidian vault',ms:['M2.4'],scr:'Scroll-of-ideas',steps:[
+ ['The Scroll of Ideas','<p>A backlog of tasks, skills and topics with an area and an interest temperature.</p>','Scroll of Ideas'],
+ ['Interest','<p>Hot, warm or cool decides what the Familiar suggests next.</p>','Craft · interest hot'],
+ ['Synced with Obsidian','<p>Captures and topic pages are written into the vault\'s own folders. A topic marked explored in Obsidian updates the backlog; a note body you edited is never overwritten, conflicts go to the Satchel.</p>','Home weather station']]},
+{id:'guildmaster',t:'Guild Master and memory',ms:['M4.6'],scr:'Familiar',steps:[
+ ['Ask about your own data','<p>The Guild Master answers questions like "when will the debt fall?" from fixed metric queries over published views.</p>','Guild Master'],
+ ['Answers with sources','<p>It runs as a read-only SQL role with a statement timeout, and every number it gives cites the record ids it came from.</p>','September 2027'],
+ ['Long-term memory','<p>Embeddings in pgvector let the Familiar recall what you said weeks ago.</p>','Make it so']]},
+{id:'settings',t:'Settings, privacy, first run',ms:['M1.10'],scr:'Settings',steps:[
+ ['A model per role','<p>App code asks for a role (companion, fast, vision, embed, speech), never a vendor. The design shows cloud models; the build chose local Qwen through Ollama after the eval.</p>','AI model per role'],
+ ['What may leave the server','<p>Per data type: finances, health, location, diary. Diary text stays on the local model only.</p>','What may leave the server'],
+ ['First run','<p>M1.10 added a first-run flow: the Founding quest, meal times, anchor sleep times and starting weights, then two weeks of real use.</p>','Quiet hours 23:00 to 07:30']]},
+{id:'live',t:'Going live',ms:['M5.1'],v:'live',steps:[
+ ['Mocks out, real services in','<p>Every integration was built against a mock first. M5.1 swapped each for the live service: banks, Google Calendar, Health Connect, OwnTracks, FMI, Hacker News and Yle, ActivityWatch and the vault.</p>','int'],
+ ['Health at a glance','<p>A health screen in the PWA shows each connection\'s last success, read through the API behind the session.</p>','health'],
+ ['Two weeks of real use','<p>The last criterion is human: 14 days of real data, every bug fixed or listed, and the Gold estimate of 60 to 100 a normal day checked against the live report.</p>','use']]},
+{id:'end',t:'Quest complete',ms:'ALL',v:'overview',steps:[
+ ['What it took','<p>The totals for the whole build. The panel shows every number; tokens are counted from each session\'s transcript, time is active time with idle waits over 10 minutes left out.</p>','numbers'],
+ ['What made it work','<p>Specs before code, one fresh session per small task, tests written first from acceptance criteria, a fast diff-aware check, and a queue that lands only green work. The owner spent time on decisions, not on code.</p>','chart']]}
+];
+
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fm=n=>n>=1e9?(n/1e9).toFixed(2)+' B':n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?(n/1e3).toFixed(1)+' k':String(Math.round(n));
+const fn=n=>Math.round(n).toLocaleString('en-US');
+const ft=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?h+' h '+String(m).padStart(2,'0')+' m':m+' min'};
+const TECH={
+welcome:['Backend: Python, FastAPI, SQLAlchemy async, Alembic, Postgres with pgvector','PWA: React 19, Vite, TanStack Router and Query, vite-plugin-pwa, SimpleWebAuthn','AI: Ollama (Qwen 3.5 chat, Llama 3.1 fallback), faster-whisper; roles in <code>ops/ai/roles.yaml</code>','Hosting: Docker Compose on one PC, Caddy, Tailscale, egress allowlist proxy'],
+method:['<code>planning/*.yaml</code>: milestones, tasks, decisions; built into a map by <code>make map</code>','<code>ops/map/map_tasks.py</code>: starts task sessions in worktrees, runs the landing queue','<code>ops/check_select.py</code>: <code>make check-fast</code> picks steps from the diff','<code>ops/map/map_timing.py</code>: splits transcripts into phases','Review agents (architect, rules-test-author) run only at checkpoints, after the owner says yes'],
+foundations:['<code>core/events/ingest.py</code>: the only way into the event log','<code>liferpg_append_only()</code> trigger on append-only tables; migrations only add, frozen by checksum','<code>rules/catalog.yaml</code>, <code>rules/constants.yaml</code> into a hashed <code>ruleset_version</code>','<code>core/engine/</code> pure; golden tests named after game logic map sections','<code>make deploy</code>, <code>make rollback</code>, nightly restore-and-replay'],
+menu:['WebAuthn via <code>webauthn</code> (server) and <code>@simplewebauthn/browser</code>','HTTP-only, secure, same-site session cookie','API types generated from the backend\'s OpenAPI: a breaking change fails the web build','TanStack Query persisted to storage for offline Camp'],
+camp:['<code>core/loop/</code>: day plan, nudges, wrap-up and Council','<code>integrations/weather/</code>: FMI open data, sun times computed locally'],
+quests:['<code>core/quests/</code>, <code>core/ledger/</code>','Payout uses the morning snapshot of multipliers','Freeze tokens at the final close of a day (golden test <code>test_streaks__freeze_token_at_final_close</code>)'],
+familiar:['<code>core/ai/</code>: agent loop, tool registry, router','<code>core/familiar/tools.py</code>: write tools return a confirmation card; no write without a confirmation id','Eval set from M0.3 re-run against the real tools'],
+telegram:['<code>integrations/telegram/</code>: aiogram 3, long polling in the worker','<code>core/notify/</code>: daily message budget, quiet hours, skip-if-late reminders'],
+satchel:['<code>core/satchel/</code>, <code>core/api/satchel.py</code>','Each capture also ingested as a <code>core.capture</code> event','<code>capture_add</code> Familiar tool through a confirmation card'],
+evening:['<code>core/chronicle/</code>, <code>core/loop/</code>','Synthetic week in the dev stack checked against the loop doc\'s XP tables'],
+wartable:['<code>integrations/gcal/</code>: OAuth with the refresh token encrypted','Sync within 5 minutes both ways; remote edits win over local'],
+treasury:['<code>modules/treasury/</code>','<code>integrations/enable_banking/</code>, <code>integrations/bank_csv/</code>','Dedup between CSV imports and bank lines; booked lines replace pending ones'],
+kitchen:['<code>modules/kitchen/</code>','Vision model reads receipts shared to the bot or the PWA share target','<code>integrations/fineli/</code> food data'],
+body:['<code>modules/training/</code>, <code>modules/vitals/</code>','<code>integrations/health/</code>: Health Connect webhook with a device token, dedup by record id and time range, 12-hour silence warning','<code>integrations/gps/</code>: OwnTracks, monthly partitions, stay-point clustering'],
+spellbook:['<code>modules/learning/</code>','Decay examples from the game logic map as golden tests'],
+goals:['<code>core/goals/</code>','Requirements across areas; proposals from gaps'],
+herald:['<code>modules/herald/</code>, <code>integrations/feeds/</code>','Ranking and summaries by the fast role'],
+keep:['<code>modules/keep/</code>, <code>modules/guild/</code>','Golden tests from the deep dives; cards in wrap-up and Council'],
+scrying:['<code>modules/scrying/</code>, <code>integrations/activitywatch/</code>','PC script plus phone sync folder via Syncthing'],
+vault:['<code>integrations/vault/</code>: file watcher, front matter, conflicts to the Satchel'],
+guildmaster:['<code>core/insight/</code>, <code>core/memory/</code>','Read-only SQL role over published views, statement timeout','Embeddings in pgvector on a CPU Ollama instance'],
+settings:['<code>ops/ai/roles.yaml</code>: every base_url must be inside the Compose stack (<code>core/ai/guard.py</code>)','Changing a model is an edit and a restart, no deploy'],
+live:['<code>make enrol-link</code>, <code>make device-token</code>, <code>make live-report</code>','Health screen in the PWA through <code>/api</code> behind the session'],
+end:['Repo: about 980 files, 142k lines of Python, TypeScript and SQL','2,050 Python test functions and 230 web tests in the repo today']
+};
+let D,ci=0,si=0,tab='work',openT=null,seen=new Set();
+try{seen=new Set(JSON.parse(localStorage.getItem('lrpg-seen')||'[]'))}catch(e){}
+
+const tot=list=>{const o={sec:0,fresh:0,cache:0,out:0,calls:0,tests:0,run:0,checks:0,add:0,n:0,files:0};for(const t of list){for(const k in o)if(k!=='n')o[k]+=t[k]||0;o.n++}return o};
+function chapStats(c){
+  if(c.ms==='OWNER'){const o=D.owner.owner,e=D.owner['early:tooling'];return{own:1,sec:o.sec+e.sec,fresh:o.fresh+e.fresh,cache:o.cache+e.cache,out:o.out+e.out,calls:o.calls+e.calls,sessions:o.sessions}}
+  const ids=c.ms==='ALL'?D.milestones.map(m=>m.id):c.ms;
+  const ts=D.tasks.filter(t=>ids.includes(t.m));const s=tot(ts);
+  const ev=ids.filter(i=>D.early[i]).map(i=>D.early[i]);
+  for(const e of ev)for(const k of['sec','fresh','cache','out','calls','tests','add','files'])s[k]+=e[k]||0;
+  s.early=ev.length;s.ts=ts;s.ids=ids;
+  if(c.ms==='ALL'){const o=D.owner.owner,e=D.owner['early:tooling'];s.ownSec=o.sec+e.sec;s.ownTok=o.fresh+o.cache+o.out+e.fresh+e.cache+e.out}
+  return s;
+}
+function tokBar(fresh,cache,out){const all=fresh+cache+out||1;return `<div class="tok"><i class="" style="width:${fresh/all*100}%;background:var(--mana)"></i><i style="width:${cache/all*100}%;background:#4a4363"></i><i style="width:${out/all*100}%;background:var(--gold)"></i></div><div class="legend"><span><i style="background:var(--mana)"></i>Fresh input ${fm(fresh)}</span><span><i style="background:#4a4363"></i>Cache reads ${fm(cache)}</span><span><i style="background:var(--gold)"></i>Output ${fm(out)}</span></div>`}
+const PH=['reading','tests','code','check','wrap-up'];
+function phBar(ph,cls='mini'){const all=PH.reduce((a,p)=>a+(ph[p]||0),0)||1;return `<div class="${cls}">${PH.map(p=>`<i class="ph-${p}" style="width:${(ph[p]||0)/all*100}%"></i>`).join('')}</div>`}
+const phLegend=`<div class="legend" style="margin-top:6px">${PH.map(p=>`<span><i class="ph-${p}"></i>${p}</span>`).join('')}</div>`;
+
+function renderSide(){
+  const c=C[ci],s=chapStats(c);let h='';
+  if(tab==='work'){
+    if(s.own){
+      h+=`<div class="stats"><div><b class="num">${ft(s.sec)}</b><span>owner session time, summed over ${s.sessions} sessions</span></div><div><b class="num">${fm(s.fresh+s.cache+s.out)}</b><span>tokens in owner sessions</span></div><div><b class="num">${fn(s.calls)}</b><span>model calls</span></div><div><b class="num">${D.decisions}</b><span>decisions recorded</span></div><div class="w">${tokBar(s.fresh,s.cache,s.out)}</div></div>`;
+      h+=`<div class="sub">Average task: seconds per phase</div><div class="rows">${PH.map(p=>{const a=D.avg[p]||{};const v=(a.first||0)+(a.repeat||0);return `<div class="row"><span>${p}</span><div class="t"><i class="ph-${p}" style="width:${Math.min(100,v/12)}%"></i></div><span class="num">${fn(v)} s</span></div>`}).join('')}</div>`;
+      h+=`<p class="note">Owner sessions are the planning, decision and tooling sessions in the main checkout. Time is summed over sessions that often ran in parallel.</p>`;
+    }else{
+      h+=`<div class="stats"><div><b class="num">${ft(s.sec)}</b><span>active session time</span></div><div><b class="num">${fm(s.fresh+s.cache+s.out)}</b><span>tokens processed</span></div><div><b class="num">${fn(s.tests)}</b><span>test functions written</span></div><div><b class="num">${s.run?fn(s.run):'n/a'}</b><span>test results in ${fn(s.checks)} check runs</span></div><div><b class="num">${fn(s.n)}${s.early?' + '+s.early:''}</b><span>task sessions${s.early?' + milestone PRs':''}</span></div><div><b class="num">${fm(s.add)}</b><span>lines added in ${fn(s.files)} file changes</span></div><div class="w"><span>Tokens, ${fn(s.calls)} model calls</span>${tokBar(s.fresh,s.cache,s.out)}</div></div>`;
+      if(c.ms==='ALL')h+=`<p class="note">Plus owner sessions (planning, decisions, tooling): ${ft(s.ownSec)} and ${fm(s.ownTok)} tokens. Grand total ${fm(s.fresh+s.cache+s.out+s.ownTok)} tokens.</p>`;
+      if(s.early)h+=`<p class="note">M0.1 to M1.4 were built in the owner session as one pull request each, before task sessions existed. Their time and tokens are that session's, cut at each merge; test runs were not logged.</p>`;
+      if(c.ms!=='ALL'&&s.ts.length){
+        h+=`<div class="sub">Task sessions</div>${phLegend}<div class="tasks" style="margin-top:8px">`+s.ts.map(t=>{const o=openT===t.id;return `<button class="task${o?' open':''}" data-t="${esc(t.id)}" aria-expanded="${o}"><div class="h"><span class="kind">${esc(t.kind)}</span><b>${esc(t.id)} ${esc(t.title)}</b><span class="num">${ft(t.sec)}</span></div>${phBar(t.ph)}${o?detail(t):''}</button>`}).join('')+`</div>`;
+      }
+      if(c.ms==='ALL'){
+        h+=`<div class="sub">By kind of session</div><div class="rows">`+['build','plan','rework','close'].map(k=>{const x=tot(D.tasks.filter(t=>t.kind===k));return `<div class="row"><span>${k}</span><div class="t"><i style="width:${Math.min(100,x.sec/s.sec*100)}%"></i></div><span class="num">${x.n}</span></div>`}).join('')+`</div><p class="note">Bar: share of active time. Number: sessions.</p>`;
+      }
+    }
+  }else{
+    h+=`<div class="sub" style="margin-top:0">What runs it</div><div class="tech"><ul>${(TECH[c.id]||[]).map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+    if(Array.isArray(c.ms)){
+      for(const id of c.ms){const m=D.milestones.find(x=>x.id===id);if(!m)continue;
+        h+=`<div class="sub">${esc(m.id)} ${esc(m.title)} <span class="kind">${m.done}/${m.total} criteria</span></div><ul class="crit">${m.criteria.map(([t,ok,n])=>`<li class="${ok?'ok':''}">${esc(t)}${n&&!ok?`<br><span class="note">${esc(n)}</span>`:''}</li>`).join('')}</ul>`}
+      const ps=[...new Set(chapStats(c).ts.flatMap(t=>t.paths))].sort();
+      if(ps.length)h+=`<div class="sub">Paths the sessions touched</div><div class="paths">${ps.map(p=>`<code>${esc(p)}</code>`).join('')}</div>`;
+    }
+  }
+  $('sideBody').innerHTML=h;
+}
+function detail(t){
+  return `<div class="det"><p>${esc(t.sum)}</p>${t.crit.length?`<p><b>Criteria</b></p><ul>${t.crit.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<p class="num">${fn(t.calls)} calls · ${fm(t.fresh+t.cache+t.out)} tokens · ${t.tests} tests written · ${fn(t.run)} test results in ${t.checks} checks · +${fn(t.add)} / -${fn(t.dele)} lines${t.att>1?' · '+t.att+' attempts':''}</p><p class="note">Started ${esc(t.start)} UTC</p></div>`;
+}
+
+/* stage */
+const cache={};
+async function screen(name){if(!cache[name]){const r=await fetch('screens/'+name+'.html');cache[name]=await r.text()}return cache[name]}
+let cur=null;
+async function renderStage(){
+  const c=C[ci],st=c.steps[si],name=st[3]||c.scr;
+  if(!name){cur=null;$('view').innerHTML=diagram(c,st[2]);return}
+  if(cur!==name){
+    cur=name;const html=await screen(name);if(cur!==name)return;
+    $('view').innerHTML=`<div class="dev${/^PC-/.test(name)?' pc':''}" id="dev"><div class="scr" id="scr">${html}</div><div class="ring" id="ring"></div><div class="tag" id="tag"></div></div>`;
+    fit();
+  }
+  focus(st[2]);
+}
+function fit(){
+  const scr=$('scr');if(!scr)return;const inner=scr.firstElementChild;if(!inner)return;
+  const w=inner.offsetWidth,h=inner.offsetHeight,stg=$('stage');
+  const k=Math.min((stg.clientWidth-60)/w,(stg.clientHeight-60)/h,1.15);
+  scr.style.transform=`scale(${k})`;const dev=$('dev');dev.style.width=w*k+20+'px';dev.style.height=h*k+20+'px';
+  dev.style.borderWidth='10px';
+}
+function focus(txt){
+  const scr=$('scr'),ring=$('ring'),tag=$('tag');if(!scr)return;
+  let best=null;
+  for(const el of scr.querySelectorAll('*')){const t=(el.textContent||'').trim();if(t===txt){best=el;break}}
+  if(!best)for(const el of scr.querySelectorAll('*')){if(el.children.length===0&&(el.textContent||'').includes(txt)){best=el;break}}
+  if(!best){ring.style.opacity=0;tag.style.opacity=0;return}
+  // widen to a meaningful block: climb while the parent is still small
+  let el=best;const sr=scr.getBoundingClientRect();
+  for(let i=0;i<3;i++){const p=el.parentElement;if(!p||p===scr)break;const r=p.getBoundingClientRect();if(r.height>sr.height*0.22||r.width>sr.width*0.98&&r.height>sr.height*0.12)break;el=p}
+  const r=el.getBoundingClientRect(),dr=$('dev').getBoundingClientRect(),b=10;
+  const x=r.left-dr.left-b-6,y=r.top-dr.top-b-6;
+  Object.assign(ring.style,{opacity:1,left:x+'px',top:y+'px',width:r.width+12+'px',height:r.height+12+'px'});
+  tag.textContent=(si+1)+' / '+C[ci].steps.length;
+  const below=y+r.height+16<dr.height-40;
+  Object.assign(tag.style,{opacity:1,left:Math.max(4,x)+'px',top:(below?y+r.height+16:Math.max(4,y-28))+'px'});
+}
+function diagram(c,key){
+  const hot=k=>k===key?' hot':'';
+  if(c.v==='overview'){
+    const s=chapStats(C[0]);
+    const ms=D.milestones.map(m=>{const x=chapStats({ms:[m.id]});return{id:m.id,sec:x.sec,tok:x.fresh+x.cache+x.out}});
+    const mx=Math.max(...ms.map(m=>m.sec));
+    const nums=`<div class="big"><div><b>10 days</b><span>8 to 17 Dec 2026</span></div><div><b>31</b><span>milestones done</span></div><div><b>${s.n}</b><span>task sessions landed</span></div><div><b>${fm(s.fresh+s.cache+s.out+s.ownTok)}</b><span>tokens, all sessions</span></div><div><b>${fn(s.tests)}</b><span>test functions written</span></div><div><b>${fn(D.decisions)}</b><span>owner decisions</span></div></div>`;
+    const chart=`<div class="rows">${ms.map(m=>`<div class="row"><span>${m.id}</span><div class="t"><i style="width:${m.sec/mx*100}%"></i></div><span class="num">${ft(m.sec)}</span></div>`).join('')}</div>`;
+    return `<div class="dia"><h3>${key==='chart'?'Active session time per milestone':'The build in numbers'}</h3>${key==='chart'?chart:nums}</div>`;
+  }
+  if(c.v==='pipeline'){
+    const avg=PH.map(p=>{const a=D.avg[p]||{};return[p,(a.first||0)+(a.repeat||0)]});const mx=Math.max(...avg.map(a=>a[1]));
+    return `<div class="dia"><h3>From spec to main</h3><div class="flow"><div class="box${hot('spec')}"><b>Specs</b><small>game logic map, architecture, loop, modules, designs</small></div><span class="arrow">›</span><div class="box${hot('map')}"><b>Project map</b><small>31 milestones, ${D.decisions} decisions, the owner answers</small></div><span class="arrow">›</span><div class="box${hot('task')}"><b>Task sessions</b><small>planner splits; one worktree each, tests first, 3 at a time</small></div><span class="arrow">›</span><div class="box${hot('land')}"><b>Landing queue</b><small>rebase, check-fast, land on main</small></div></div>${key==='phases'?`<h3>Average task, seconds per phase</h3><div class="rows">${avg.map(([p,v])=>`<div class="row hot"><span>${p}</span><div class="t"><i class="ph-${p}" style="width:${v/mx*100}%"></i></div><span class="num">${fn(v)} s</span></div>`).join('')}</div>`:''}</div>`;
+  }
+  if(c.v==='stack'){
+    return `<div class="dia"><h3>One PC, one Compose project</h3><div class="flow"><div class="box${hot('compose')}"><b>Caddy</b><small>HTTPS on the tailnet</small></div><div class="box${hot('repo')}"><b>api</b><small>FastAPI, PWA files</small></div><div class="box${hot('repo')}"><b>worker</b><small>jobs, Telegram bot, syncs</small></div><div class="box${hot('compose')}"><b>egress</b><small>allowlist proxy, the only way out</small></div></div><div class="flow"><div class="box${hot('models')}"><b>ollama</b><small>Qwen 3.5 chat, GPU</small></div><div class="box${hot('models')}"><b>whisper</b><small>speech to text, GPU</small></div><div class="box${hot('deploy')}"><b>backup</b><small>nightly snapshot, restore and replay</small></div></div><h3>How a fact becomes XP</h3><div class="flow"><div class="box${hot('events')}"><b>raw_import</b><small>payload kept as received</small></div><span class="arrow">›</span><div class="box${hot('events')}"><b>event</b><small>stable (source, source_id), append-only</small></div><span class="arrow">›</span><div class="box${hot('engine')}"><b>engine</b><small>pure rules, hashed ruleset</small></div><span class="arrow">›</span><div class="box${hot('engine')}"><b>ledger</b><small>XP, Gold, levels, replayable</small></div></div></div>`;
+  }
+  if(c.v==='live'){
+    const ints=[['Enable Banking','Bank A and Bank B'],['Google Calendar','two-way'],['Health Connect','webhook'],['OwnTracks','GPS'],['FMI','weather'],['Hacker News, Yle','feeds'],['ActivityWatch','PC and phone'],['Obsidian vault','file watcher']];
+    return `<div class="dia"><h3>Live connections</h3><div class="flow">${ints.map(([a,b])=>`<div class="box${hot('int')}"><b>${a}</b><small>${b}</small></div>`).join('')}</div><div class="flow"><div class="box${hot('health')}"><b>Health screen</b><small>last success per connection</small></div><div class="box${hot('use')}"><b>14 days real use</b><small>bugs fixed or listed, Gold estimate checked</small></div></div></div>`;
+  }
+  return '';
+}
+
+/* lesson */
+function xp(){const n=seen.size;return n*25}
+function renderLesson(){
+  const c=C[ci],st=c.steps[si];
+  $('kick').textContent=`Chapter ${ci+1} of ${C.length}`+(Array.isArray(c.ms)?' · '+c.ms.join(', '):'');
+  $('ctitle').textContent=c.t;$('stitle').textContent=st[0];$('stext').innerHTML=st[1];
+  $('dots').innerHTML=c.steps.map((_,i)=>`<span class="${i===si?'on':seen.has(c.id+i)?'done':''}"></span>`).join('');
+  $('prev').disabled=ci===0&&si===0;
+  $('next').textContent=si<c.steps.length-1?'Next':ci<C.length-1?'Next chapter':'Finish';
+  [...$('chips').children].forEach((b,i)=>{b.classList.toggle('on',i===ci);b.classList.toggle('seen',C[i].steps.every((_,j)=>seen.has(C[i].id+j)))});
+  $('chips').children[ci].scrollIntoView({block:'nearest',inline:'nearest'});
+  const x=xp(),total=C.reduce((a,c)=>a+c.steps.length,0)*25,lv=1+Math.floor(x/250);
+  $('xpbar').style.width=x/total*100+'%';$('xpn').textContent=fn(x)+' XP';$('lvlt').textContent='Tour level '+lv;
+}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),1400)}
+function go(c,s,from){
+  ci=c;si=s;
+  const k=C[ci].id+si;if(!seen.has(k)){seen.add(k);if(from)toast('+25 XP');try{localStorage.setItem('lrpg-seen',JSON.stringify([...seen]))}catch(e){}}
+  if(si===C[ci].steps.length-1&&from&&C[ci].steps.every((_,j)=>seen.has(C[ci].id+j)))toast('Chapter cleared');
+  if(location.hash!=='#'+C[ci].id)history.replaceState(null,'','#'+C[ci].id);
+  renderLesson();renderStage();renderSide();
+}
+function step(d){
+  let c=ci,s=si+d;
+  if(s>=C[c].steps.length){if(c<C.length-1){c++;s=0;openT=null}else s=C[c].steps.length-1}
+  if(s<0){if(c>0){c--;s=C[c].steps.length-1;openT=null}else s=0}
+  go(c,s,d>0);
+}
+function fromHash(){const i=C.findIndex(c=>'#'+c.id===location.hash);return i<0?0:i}
+
+$('chips').innerHTML=C.map((c,i)=>`<button data-c="${i}">${esc(c.t)}</button>`).join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b){openT=null;go(+b.dataset.c,0,true)}});
+$('next').addEventListener('click',()=>step(1));$('prev').addEventListener('click',()=>step(-1));
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowRight'){step(1);e.preventDefault()}if(e.key==='ArrowLeft'){step(-1);e.preventDefault()}});
+$('tWork').addEventListener('click',()=>{tab='work';$('tWork').classList.add('on');$('tTech').classList.remove('on');renderSide()});
+$('tTech').addEventListener('click',()=>{tab='tech';$('tTech').classList.add('on');$('tWork').classList.remove('on');renderSide()});
+$('sideBody').addEventListener('click',e=>{const b=e.target.closest('.task');if(b){openT=openT===b.dataset.t?null:b.dataset.t;renderSide()}});
+addEventListener('hashchange',()=>{const i=fromHash();if(i!==ci)go(i,0,false)});
+document.fonts?.ready.then(()=>{fit();if(cur)focus(C[ci].steps[si][2])});
+const ro=new ResizeObserver(()=>{fit();const st=C[ci].steps[si];if(cur)focus(st[2])});ro.observe($('stage'));
+
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;go(fromHash(),0,false)}).catch(()=>{$('kick').textContent='Could not load the data file.'});
+}
+</script>
+</body>
+</html>
